@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log In — TaskFlow</title>
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Custom styles -->
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark"><i class="bi bi-kanban-fill"></i></div>
+        <span class="brand-name">TaskFlow</span>
+      </div>
+
+      <h4 class="mb-1">Welcome back</h4>
+      <p class="text-secondary mb-4" style="font-size: 0.9rem;">Log in to manage your tasks and collaborate with your team.</p>
+
+      <form id="loginForm" novalidate>
+        <div class="mb-3">
+          <label for="email" class="form-label">Email address</label>
+          <input type="email" class="form-control" id="email" placeholder="you@example.com" required>
+        </div>
+        <div class="mb-3">
+          <label for="password" class="form-label">Password</label>
+          <input type="password" class="form-control" id="password" placeholder="••••••••" required minlength="6">
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 mt-2" id="loginSubmitBtn">
+          <span class="btn-text">Log In</span>
+          <span class="spinner-border spinner-border-sm d-none" id="loginSpinner" role="status" aria-hidden="true"></span>
+        </button>
+      </form>
+
+      <p class="text-center mt-4 mb-0" style="font-size: 0.88rem;">
+        Don't have an account? <a href="register.html" class="auth-link">Sign up</a>
+      </p>
+
+      <div class="mt-4 pt-3 border-top">
+        <p class="text-secondary mb-1" style="font-size: 0.78rem;">Demo accounts (password: <code>password123</code>):</p>
+        <p class="text-secondary mb-0" style="font-size: 0.78rem;">alice@example.com · bob@example.com · carol@example.com</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS Bundle -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+  <!-- App scripts -->
+  <script src="../js/api.js"></script>
+  <script src="../js/toast.js"></script>
+  <script src="../js/auth.js"></script>
+
+  <script>
+    Auth.redirectIfAuthenticated();
+
+    const form = document.getElementById('loginForm');
+    const submitBtn = document.getElementById('loginSubmitBtn');
+    const spinner = document.getElementById('loginSpinner');
+    const btnText = submitBtn.querySelector('.btn-text');
+
+    function setLoading(isLoading) {
+      submitBtn.disabled = isLoading;
+      spinner.classList.toggle('d-none', !isLoading);
+      btnText.textContent = isLoading ? 'Logging in...' : 'Log In';
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      if (!email || !password) {
+        Toast.error('Please fill in both email and password.');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const res = await Api.post('/auth/login', { email, password }, false);
+        const { token, ...user } = res.data;
+        Api.setSession(token, user);
+        Toast.success('Logged in successfully!');
+        setTimeout(() => {
+          window.location.href = 'dashboard.html';
+        }, 400);
+      } catch (err) {
+        Toast.error(err.message || 'Login failed. Please check your credentials.');
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>

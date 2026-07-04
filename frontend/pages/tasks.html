@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tasks — TaskFlow</title>
+
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+
+    <main class="main-content">
+      <div class="topbar">
+        <div class="d-flex align-items-center gap-3">
+          <button class="sidebar-toggle-btn" id="sidebarToggleBtn">
+            <i class="bi bi-list fs-5"></i>
+          </button>
+          <div>
+            <h1>Tasks</h1>
+            <p class="page-subtitle">Create, assign, and track every task in one place.</p>
+          </div>
+        </div>
+        <button class="btn btn-brand" onclick="openCreateTaskModal()">
+          <i class="bi bi-plus-lg me-1"></i> New Task
+        </button>
+      </div>
+
+      <!-- Filters -->
+      <div class="filters-bar">
+        <div class="row g-2 align-items-center">
+          <div class="col-md-4">
+            <div class="input-group">
+              <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control" id="searchInput" placeholder="Search tasks by title...">
+            </div>
+          </div>
+          <div class="col-md-2 col-6">
+            <select class="form-select" id="filterPriority">
+              <option value="">All Priorities</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <select class="form-select" id="filterStatus">
+              <option value="">All Statuses</option>
+              <option value="To Do">To Do</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div class="col-md-3 col-8">
+            <select class="form-select" id="filterAssignedTo">
+              <option value="">All Assignees</option>
+            </select>
+          </div>
+          <div class="col-md-1 col-4">
+            <button class="btn btn-outline-secondary w-100" id="clearFiltersBtn" title="Clear filters">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Task list -->
+      <div id="taskListContainer">
+        <div class="loading-overlay">
+          <div class="spinner-border spinner-brand" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="taskModalMount"></div>
+  <div id="taskDetailModalMount"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/toast.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/layout.js"></script>
+  <script src="../js/taskModal.js"></script>
+  <script src="../js/taskDetail.js"></script>
+
+  <script>
+    let allUsersCache = [];
+    let debounceTimer = null;
+
+    if (Auth.requireAuth()) {
+      Layout.renderSidebar('tasks');
+      TaskModal.mount();
+      TaskDetail.mount(() => loadTasks());
+      loadAssigneeFilter();
+      loadTasks();
+      setupFilterListeners();
+    }
+
+    async function loadAssigneeFilter() {
+      try {
+        const res = await Api.get('/users');
+        allUsersCache = res.data;
+        const select = document.getElementById('filterAssignedTo');
+        allUsersCache.forEach((u) => {
+          const opt = document.createElement('option');
+          opt.value = u._id;
+          opt.textContent = u.name;
+          select.appendChild(opt);
+        });
+      } catch (err) {
+        console.error('Failed to load assignee filter options:', err.message);
+      }
+    }
+
+    function setupFilterListeners() {
+      document.getElementById('searchInput').addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => loadTasks(), 350);
+      });
+      document.getElementById('filterPriority').addEventListener('change', loadTasks);
+      document.getElementById('filterStatus').addEventListener('change', loadTasks);
+      document.getElementById('filterAssignedTo').addEventListener('change', loadTasks);
+      document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+        document.getElementById('searchInput').value = '';
+        document.getElementById('filterPriority').value = '';
+        document.getElementById('filterStatus').value = '';
+        document.getElementById('filterAssignedTo').value = '';
+        loadTasks();
+      });
+    }
+
+    async function loadTasks() {
+      const container = document.getElementById('taskListContainer');
+      container.innerHTML = `
+        <div class="loading-overlay">
+          <div class="spinner-border spinner-brand" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+        </div>`;
+
+      const search = document.getElementById('searchInput').value.trim();
+      const priority = document.getElementById('filterPriority').value;
+      const status = document.getElementById('filterStatus').value;
+      const assignedTo = document.getElementById('filterAssignedTo').value;
+
+      const params = new URLSearchParams();
+      if (search) params.append('search', search);
+      if (priority) params.append('priority', priority);
+      if (status) params.append('status', status);
+      if (assignedTo) params.append('assignedTo', assignedTo);
+
+      try {
+        const res = await Api.get(`/tasks?${params.toString()}`);
+        renderTaskList(res.data);
+      } catch (err) {
+        Toast.error(err.message || 'Failed to load tasks.');
+        container.innerHTML = `<div class="empty-state"><i class="bi bi-exclamation-circle"></i>Could not load tasks.</div>`;
+      }
+    }
+
+    function renderTaskList(tasks) {
+      const container = document.getElementById('taskListContainer');
+
+      if (!tasks || tasks.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <i class="bi bi-inbox"></i>
+            No tasks match your filters. Try adjusting your search or create a new task.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = `<div class="row g-3">${tasks.map((t) => `<div class="col-md-6 col-lg-4">${taskCardHtml(t)}</div>`).join('')}</div>`;
+
+      container.querySelectorAll('[data-task-id]').forEach((el) => {
+        el.addEventListener('click', () => TaskDetail.open(el.dataset.taskId));
+      });
+    }
+
+    function taskCardHtml(task) {
+      const priorityClass = `priority-${task.priority.toLowerCase()}`;
+      const statusBadgeClass = `badge-status-${task.status.replace(/\s+/g, '-')}`;
+      const priorityBadgeClass = `badge-priority-${task.priority}`;
+      const dueDate = task.dueDate
+        ? new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+        : 'No due date';
+      const assignee = task.assignedTo ? task.assignedTo.name : 'Unassigned';
+
+      return `
+        <div class="task-card ${priorityClass} h-100" data-task-id="${task._id}">
+          <div class="task-title">${escapeHtml(task.title)}</div>
+          <p class="task-desc">${escapeHtml(task.description) || '<em>No description</em>'}</p>
+          <div class="task-meta">
+            <span><i class="bi bi-calendar-event"></i>${dueDate}</span>
+            <span><i class="bi bi-person"></i>${escapeHtml(assignee)}</span>
+          </div>
+          <div class="mt-2 d-flex gap-2">
+            <span class="badge-pill ${priorityBadgeClass}">${task.priority}</span>
+            <span class="badge-pill ${statusBadgeClass}">${task.status}</span>
+          </div>
+        </div>`;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str || '';
+      return div.innerHTML;
+    }
+
+    function openCreateTaskModal() {
+      TaskModal.openForCreate(() => loadTasks());
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — TaskFlow</title>
+
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+
+    <main class="main-content">
+      <div class="topbar">
+        <div class="d-flex align-items-center gap-3">
+          <button class="sidebar-toggle-btn" id="sidebarToggleBtn">
+            <i class="bi bi-list fs-5"></i>
+          </button>
+          <div>
+            <h1>Dashboard</h1>
+            <p class="page-subtitle">Here's what's happening with your tasks today.</p>
+          </div>
+        </div>
+        <button class="btn btn-brand" onclick="openCreateTaskModal()">
+          <i class="bi bi-plus-lg me-1"></i> New Task
+        </button>
+      </div>
+
+      <!-- Stat Cards -->
+      <div class="row g-3 mb-4" id="statCardsRow">
+        <div class="col-sm-6 col-lg-3">
+          <div class="stat-card">
+            <div class="stat-icon bg-total"><i class="bi bi-clipboard-data"></i></div>
+            <div>
+              <div class="stat-value" id="statTotal">—</div>
+              <div class="stat-label">Total Tasks</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <div class="stat-card">
+            <div class="stat-icon bg-todo"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+              <div class="stat-value" id="statTodo">—</div>
+              <div class="stat-label">Pending (To Do)</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <div class="stat-card">
+            <div class="stat-icon bg-progress"><i class="bi bi-arrow-repeat"></i></div>
+            <div>
+              <div class="stat-value" id="statInProgress">—</div>
+              <div class="stat-label">In Progress</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <div class="stat-card">
+            <div class="stat-icon bg-completed"><i class="bi bi-check-circle"></i></div>
+            <div>
+              <div class="stat-value" id="statCompleted">—</div>
+              <div class="stat-label">Completed</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Tasks -->
+      <div class="panel">
+        <div class="d-flex justify-content-between align-items-center">
+          <h2 class="panel-title mb-0">Recent Tasks</h2>
+          <a href="tasks.html" class="btn btn-sm btn-outline-brand">View all tasks</a>
+        </div>
+        <div id="recentTasksContainer" class="mt-3">
+          <div class="loading-overlay">
+            <div class="spinner-border spinner-brand" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Task Create/Edit Modal -->
+  <div id="taskModalMount"></div>
+  <!-- Task Detail Modal -->
+  <div id="taskDetailModalMount"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/toast.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/layout.js"></script>
+  <script src="../js/taskModal.js"></script>
+  <script src="../js/taskDetail.js"></script>
+
+  <script>
+    if (Auth.requireAuth()) {
+      Layout.renderSidebar('dashboard');
+      TaskModal.mount();
+      TaskDetail.mount(() => loadDashboard());
+      loadDashboard();
+    }
+
+    async function loadDashboard() {
+      try {
+        const res = await Api.get('/tasks/stats/summary');
+        const { total, todo, inProgress, completed, recentTasks } = res.data;
+
+        document.getElementById('statTotal').textContent = total;
+        document.getElementById('statTodo').textContent = todo;
+        document.getElementById('statInProgress').textContent = inProgress;
+        document.getElementById('statCompleted').textContent = completed;
+
+        renderRecentTasks(recentTasks);
+      } catch (err) {
+        Toast.error(err.message || 'Failed to load dashboard data.');
+        document.getElementById('recentTasksContainer').innerHTML =
+          '<div class="empty-state"><i class="bi bi-exclamation-circle"></i>Could not load tasks.</div>';
+      }
+    }
+
+    function renderRecentTasks(tasks) {
+      const container = document.getElementById('recentTasksContainer');
+
+      if (!tasks || tasks.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <i class="bi bi-inbox"></i>
+            No tasks yet. Create your first task to get started.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = tasks.map(taskCardHtml).join('');
+
+      container.querySelectorAll('[data-task-id]').forEach((el) => {
+        el.addEventListener('click', () => TaskDetail.open(el.dataset.taskId));
+      });
+    }
+
+    function taskCardHtml(task) {
+      const priorityClass = `priority-${task.priority.toLowerCase()}`;
+      const statusBadgeClass = `badge-status-${task.status.replace(/\s+/g, '-')}`;
+      const priorityBadgeClass = `badge-priority-${task.priority}`;
+      const dueDate = task.dueDate
+        ? new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+        : 'No due date';
+      const assignee = task.assignedTo ? task.assignedTo.name : 'Unassigned';
+
+      return `
+        <div class="task-card ${priorityClass}" data-task-id="${task._id}">
+          <div class="d-flex justify-content-between align-items-start">
+            <div class="task-title">${escapeHtml(task.title)}</div>
+          </div>
+          <div class="task-meta mt-1">
+            <span><i class="bi bi-calendar-event"></i>${dueDate}</span>
+            <span><i class="bi bi-person"></i>${escapeHtml(assignee)}</span>
+          </div>
+          <div class="mt-2 d-flex gap-2">
+            <span class="badge-pill ${priorityBadgeClass}">${task.priority}</span>
+            <span class="badge-pill ${statusBadgeClass}">${task.status}</span>
+          </div>
+        </div>`;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str || '';
+      return div.innerHTML;
+    }
+
+    function openCreateTaskModal() {
+      TaskModal.openForCreate(() => loadDashboard());
+    }
+  </script>
+</body>
+</html>
